@@ -57,3 +57,4 @@
 | [ADR-0042](0042-egress-to-stores.md) | 存储类出口的单向脱敏，不覆盖 MCP 子进程 | Accepted | 架构 |
 | [ADR-0043](0043-outbound-inventory.md) | 出站连接清单只观测不拦截，内存态不落盘 | Accepted | 界面 |
 | [ADR-0044](0044-model-body-size-limits.md) | 模型请求与回复的体量上限，超限不发／失败 | Accepted | 传输 |
+| [ADR-0045](0045-tokenizer-is-not-a-token.md) | tokenizer 字段不是 token，值原样发出 | Accepted | 脱敏 |
