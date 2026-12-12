@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 
-import { CONTAINER_WORDS, SECRET_WORDS } from '../src/redact/checks.ts'
+import { CONTAINER_WORDS, SECRET_WORDS, TOKENIZER_WORDS } from '../src/redact/checks.ts'
 import { MIN_SECRET_CHARS } from '../src/redact/find.ts'
 import { MIN_KNOWN, ValueTable } from '../src/redact/known.ts'
 import { Masker, type MaskOptions } from '../src/redact/mask.ts'
@@ -84,6 +84,35 @@ test('a field named for a secret masks its value; code, paths and versions are l
   ]) {
     assert.deepEqual(masked(s), [], s)
   }
+  // A class path is code, not the value a tokenizer's name holds: ComfyUI's
+  // tokenizer class path was masked and shape drew a fake class in its place,
+  // so the agent read code that does not exist (ADR-0045).
+  const cls = ['comfy', 'ldm', 'flux', 'model'].join('.') + '.Flux'
+  for (const s of [
+    `self.tokenizer = ${cls}`,
+    `{"tokenizer": ${JSON.stringify(cls)}}`,
+    `TOKENIZER_CLASS = ${cls}`,
+    `tokenizer2 = ${cls}`,
+    `tokenize = ${cls}`,
+  ]) {
+    assert.deepEqual(masked(s), [], s)
+  }
+  // the exemption is the field's meaning, not a word in it: a name that still
+  // says secret keeps masking (review of #21)
+  const key = 'a1b2' + 'c3d4' + 'e5f6' + 'g7h8'
+  for (const s of [
+    `TOKENIZER_API_KEY = ${key}`,
+    `TOKENIZER_KEY = ${key}`,
+    `TOKENIZER_TOKEN = ${key}`,
+    `tokenizer_secret = ${key}`,
+    `tokenizer_password = ${key}`,
+    `{"tokenizer_api_key": ${JSON.stringify(key)}}`,
+  ]) {
+    assert.deepEqual(masked(s), [key], s)
+  }
+  // the exemption is the field's word: a token still masks a dotted passphrase
+  const dotted = ['correct', 'horse', 'battery', 'staple'].join('.')
+  assert.deepEqual(masked(`token = ${dotted}`), [dotted])
 })
 
 // A model's file name, as ComfyUI's PowerShell dump of a workflow has it (issue #1). Built from
@@ -408,4 +437,39 @@ test('each container word, singular and plural, lets a slug go under its field (
 
 test('the container word list and the secret words never overlap (docs/adr/0038)', () => {
   assert.deepEqual([...CONTAINER_WORDS].filter((w) => SECRET_WORDS.has(w)), [])
+})
+
+// The closed list written out: an exact word list, so widening the surface
+// that goes as written cannot pass review silently (docs/adr/0045).
+const TOKENIZER_ALL = [
+  'tokenizer', 'tokenizers',
+  'tokeniser', 'tokenisers',
+  'tokenization', 'tokenizations',
+  'tokenisation', 'tokenisations',
+  'tokenize', 'tokenizes',
+  'tokenise', 'tokenises',
+  'tokenized', 'tokenizing',
+  'tokenised', 'tokenising',
+]
+
+test('only a tokenizer word lets its value go as written (docs/adr/0045)', () => {
+  assert.deepEqual([...TOKENIZER_WORDS].sort(), [...TOKENIZER_ALL].sort())
+  const cls = ['comfy', 'ldm', 'flux', 'model'].join('.') + '.Flux'
+  for (const w of TOKENIZER_ALL) {
+    assert.deepEqual(masked(`${w} = ${cls}`), [], w)
+    // a trailing digit does not change the word
+    assert.deepEqual(masked(`${w}2 = ${cls}`), [], `${w}2`)
+    assert.deepEqual(masked(`${w}_CLASS = ${cls}`), [], `${w}_CLASS`)
+  }
+  // a name that only starts like one is no tokenizer, and a word that names a
+  // secret alongside it keeps masking
+  for (const w of ['tokenizersx', 'tokeniz', 'tokens']) {
+    assert.deepEqual(masked(`${w} = ${cls}`), [cls], w)
+  }
+  for (const w of [
+    'TOKENIZER_API_KEY', 'TOKENIZER_KEY', 'TOKENIZER_TOKEN',
+    'tokenizer_secret', 'tokenizer_password', 'tokenizer_credentials', 'tokenizerKey',
+  ]) {
+    assert.deepEqual(masked(`${w} = ${cls}`), [cls], w)
+  }
 })

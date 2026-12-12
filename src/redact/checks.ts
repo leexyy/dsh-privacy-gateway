@@ -393,6 +393,36 @@ export const CONTAINER_WORDS = new Set(
 )
 
 /**
+ * A field named for a tokenizer, not a token: the noun and the verb, in either
+ * spelling. A tokenizer's value is a class, an encoding name or another
+ * tokenizer, never a secret. A closed list, the way file names (ADR-0026) and
+ * algorithm names (ADR-0033) are kept out, so a longer name that only starts
+ * like one (`tokenizersx`) keeps masking; `token` plus a suffix is no
+ * tokenizer (docs/adr/0045). Exported so the guard test pins every word.
+ */
+export const TOKENIZER_WORDS = new Set(
+  (
+    'tokenizer tokenizers tokeniser tokenisers tokenization tokenizations tokenisation tokenisations ' +
+    'tokenize tokenizes tokenise tokenises tokenized tokenizing tokenised tokenising'
+  ).split(' '),
+)
+
+/**
+ * Whether a field's words name a tokenizer and no secret: `TOKENIZER_CLASS` is
+ * a tokenizer's class, `TOKENIZER_API_KEY` is a key (docs/adr/0045). A word's
+ * trailing digits do not change what it names (`tokenizer2`).
+ */
+function tokenizerField(words: string[]): boolean {
+  let named = false
+  for (const w of words) {
+    const base = w.replace(/\d+$/, '')
+    if (TOKENIZER_WORDS.has(base)) named = true
+    else if (SECRET_WORDS.has(base)) return false
+  }
+  return named
+}
+
+/**
  * Where a value of a field already named as a secret starts: `fieldAt`'s
  * places, plus a long run of digits. A bare number reads as a line reference
  * elsewhere (`token.go:L643`), but after `password=` it is the password
@@ -400,10 +430,15 @@ export const CONTAINER_WORDS = new Set(
  */
 export function namedAt(s: string, a: number, b: number): boolean {
   if (fieldAt(s, a, b)) {
+    const words = fieldWords(s, a)
+    // A tokenizer holds a class or an encoding's name, not a token: the
+    // generic `token` name matched its `izer` and took a tokenizer's value
+    // for a secret (docs/adr/0045). A field that also names a secret is no
+    // tokenizer: `tokenizer_api_key` still masks.
+    if (tokenizerField(words)) return false
     // A field whose name ends in a container word names where the secret goes
     // (GATEWAY_CREDENTIAL_HEADER, issue #4): a value there shaped like a name
     // is a name too and goes as written (docs/adr/0038).
-    const words = fieldWords(s, a)
     const last = words[words.length - 1]
     if (last !== undefined && CONTAINER_WORDS.has(last) && slugValue(s.slice(a, b))) return false
     return true
