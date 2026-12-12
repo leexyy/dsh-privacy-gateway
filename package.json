@@ -1,6 +1,6 @@
 {
   "name": "dsh-privacy-gateway",
-  "version": "0.8.3",
+  "version": "0.8.4",
   "type": "module",
   "description": "Text redaction for DSH model calls via dispatcher or llm/stream, plus one-way masking of request bodies to egress hosts; records and a per-process outbound list show what was replaced and what left.",
   "icon": "./assets/icon.svg",
