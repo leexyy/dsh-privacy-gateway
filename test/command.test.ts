@@ -111,6 +111,8 @@ test('apply registers /privacy once dsh-commands is there, with its input kept o
       // the plugin now also injects `llm` for the stream half (docs/adr/0040);
       // this stub answers the command service only
       if (deps.length === 1 && deps[0] === 'llm') return
+      // the edit-argument restore (docs/adr/0046) injects tools and agents
+      if (deps.length === 2 && deps[0] === 'tools' && deps[1] === 'agents') return
       assert.deepEqual(deps, ['commands'])
       cb({ ...ctx, commands })
     },

@@ -170,6 +170,8 @@ export class PrivacyEngine implements RedactionEngine {
   #keepViews: boolean
   /** Put a reply's placeholders back before the session log gets it (config restoreLog, docs/adr/0003); `reconfigure` changes it. */
   #restoreLog: boolean
+  /** Put values back only in the arguments of local file-editing tools (config restoreEdits, docs/adr/0046). */
+  #restoreEdits: boolean
   #protectEnvBlock: boolean
   #protectTools: boolean
   /** The reply guard this run sends under, as the record's settings say (docs/adr/0039). */
@@ -211,6 +213,7 @@ export class PrivacyEngine implements RedactionEngine {
     this.#restorer = new Restorer(this.#table, config.toolGuard)
     this.#keepViews = viewsEnabled(config)
     this.#restoreLog = config.restoreLog
+    this.#restoreEdits = config.restoreEdits
     this.#protectEnvBlock = config.protectEnvBlock
     this.#protectTools = config.protectTools
     this.#guard = config.toolGuard
@@ -294,6 +297,7 @@ export class PrivacyEngine implements RedactionEngine {
     this.#restorer = new Restorer(this.#table, config.toolGuard)
     this.#keepViews = viewsEnabled(config)
     this.#restoreLog = config.restoreLog
+    this.#restoreEdits = config.restoreEdits
     this.#protectEnvBlock = config.protectEnvBlock
     this.#protectTools = config.protectTools
     this.#guard = config.toolGuard
@@ -310,6 +314,15 @@ export class PrivacyEngine implements RedactionEngine {
   /** What `text` would go as, with nothing remembered (`/privacy test`). */
   preview(text: string): MaskResult {
     return this.#masker.preview(text)
+  }
+
+  /**
+   * Puts a local file-edit argument's placeholders back when `restoreEdits` is
+   * on. This is not the reply restore point: the model request, the tool-call
+   * log and the session log keep the placeholders the model wrote.
+   */
+  restoreEditArg(text: string): string {
+    return this.#restoreEdits ? this.#restorer.restoreText(text, false) : text
   }
 
   /** Masks one free-text string of a structured llm/stream request. */

@@ -100,6 +100,7 @@ Edit everyday settings on this plugin's Configure page. Changes are saved immedi
 | `words` | `[]` | Custom terms replaced with `TERM` placeholders |
 | `allow` | `[]` | Values never masked; case-insensitive whole-value matching |
 | `restoreLog` | `false` | Restore reply placeholders to real values. Enabling it can expose real values to the agent, tools and session log, and therefore to sync, sharing, backups and exports |
+| `restoreEdits` | `false` | Restore placeholders only in local `edit`, `write` and `apply_patch` tool arguments before those tools run. The model request and tool-call arguments keep placeholders; tool output and the session log keep their existing plaintext boundary; independent of `restoreLog` |
 | `maskKeys` | `true` | `dispatcher` only: mask matching, unprotected keys in the final JSON body; does not control `llm/stream` text redaction |
 | `excludeProviders` | `[]` | Select providers whose requests are not masked |
 | `record` | `true` | Save redaction records; when off, retain only in-memory statistics and recent records |
@@ -127,10 +128,11 @@ The gateway protects **the text sent to a model**, plus JSON request bodies to h
 | Unrecognized content | Misses and false positives are possible. Short passwords, obvious template values, algorithm names and values meeting the filename criteria are deliberately excluded from generic credential rules |
 | Sent-content comparison | `vendorView` copies can still contain exempt or unmatched sensitive originals and are as sensitive as session logs, not secret-free data |
 | Tool execution and compliance | Does not stop a model writing exfiltration scripts. Optional `toolGuard` covers only some restored-value exfiltration cases and is not egress control. Records prove a substitution happened, not that nothing was missed, and are not a compliance certification |
+| Restore before edits | `restoreEdits` gives real values only to local file-editing tool arguments; it does not restore placeholders in model replies, tool-call logs or session logs. Editing tool input and output may still contain originals, as before |
 | Other channels to a storage or memory service | `egressHosts` covers HTTP requests in the host process through the global dispatcher only; the MCP child process, `node:http`, WebSocket, attachments, originals in the local pending queue and uploaded history are outside it |
 | An egress host that also serves model calls | Egress wins: model requests to it are not restored either. List storage or memory services only |
 
-Mappings between real values and placeholders stay in the current process's memory and clear on restart. A value remembered only by the table, but unrecognizable by current rules, may go out unchanged after a restart. See [ADR-0003](docs/adr/0003-restore-before-session-log.md) for logging boundaries and [ADR-0004](docs/adr/0004-protected-regions.md) for protected regions.
+Mappings between real values and placeholders stay in the current process's memory and clear on restart. A value remembered only by the table, but unrecognizable by current rules, may go out unchanged after a restart. See [ADR-0003](docs/adr/0003-restore-before-session-log.md) for logging boundaries, [ADR-0046](docs/adr/0046-file-edit-argument-restore.md) for restore-before-edit, and [ADR-0004](docs/adr/0004-protected-regions.md) for protected regions.
 
 ## Screens
 

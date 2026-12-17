@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { bestEffort, reportBestEffortTo } from './besteffort.ts'
 import { langOf, runPrivacyCommand, type PrivacyFace } from './command.ts'
 import { liveBool, liveMark, liveStrings, resolveConfig, viewsEnabled, type Intercept, type PrivacyGatewayConfig, type ResolvedConfig } from './config.ts'
+import { installEditRestore, type EditAgent } from './edit-restore.ts'
 import { installGateway } from './install.ts'
 import { PrivacyEngine } from './engine.ts'
 import { OutboundTracker } from './outbound.ts'
@@ -64,6 +65,10 @@ export interface PluginEvents {
   (name: 'llm/stream', listener: StreamListener): unknown
   /** Each entry a session appends, `step/start` among them. */
   (name: 'session/event', listener: (session: SessionLike, event: SessionEventLike) => void): unknown
+  /** A new Agent is live, before its first turn assembles tools. */
+  (name: 'agent/created', listener: (payload: { agent: unknown }) => void): unknown
+  /** An Agent is gone; its scoped tool registrations are no longer needed. */
+  (name: 'agent/disposed', listener: (payload: { agent: unknown }) => void): unknown
 }
 
 // Minimal structural typing against the host ctx; keeps the plugin independent
@@ -391,6 +396,33 @@ export function apply(ctx: PluginContext, config: PrivacyGatewayConfig = {}): vo
   } else {
     const candidate = optional('llm') as StreamLlm | undefined
     if (typeof candidate?.stream === 'function') llm = candidate
+  }
+  // Local file-editing tools get the original value in their arguments only.
+  // A per-Agent shadow keeps the reply, the tool-call log and the session log
+  // as the placeholders the model wrote (docs/adr/0046).
+  if (ctx.inject) {
+    ctx.inject(['tools', 'agents'], (child) => {
+      const scoped = child as unknown as {
+        tools?: Parameters<typeof installEditRestore>[0]
+        agents?: { list?(): readonly EditAgent[] }
+      }
+      child.effect(() => {
+        if (scoped.tools === undefined) return () => {}
+        const editRestore = installEditRestore(scoped.tools, (text) => engine.restoreEditArg(text))
+        for (const agent of scoped.agents?.list?.() ?? []) editRestore.wrap(agent)
+        const offCreated = child.on?.('agent/created', (payload) => {
+          if (payload.agent !== null && typeof payload.agent === 'object') editRestore.wrap(payload.agent as EditAgent)
+        })
+        const offDisposed = child.on?.('agent/disposed', (payload) => {
+          if (payload.agent !== null && typeof payload.agent === 'object') editRestore.forget(payload.agent as EditAgent)
+        })
+        return () => {
+          if (typeof offCreated === 'function') (offCreated as () => void)()
+          if (typeof offDisposed === 'function') (offDisposed as () => void)()
+          editRestore.dispose()
+        }
+      })
+    })
   }
   // the settings card's Remote service; the gateway does not depend on it
   if (ctx.plugin) {

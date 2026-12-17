@@ -100,6 +100,7 @@ OpenViking 插件会把会话正文采集到记忆服务，服务端往往还会
 | `words` | `[]` | 自定义敏感词，替换为 `TERM` 占位符 |
 | `allow` | `[]` | 永不脱敏的值，整值匹配、不分大小写 |
 | `restoreLog` | `false` | 将回复占位符换回真值；开启后 agent、工具及会话日志都可能拿到真值，同步、分享、备份与导出也会带走真值 |
+| `restoreEdits` | `false` | 仅本地 `edit`、`write`、`apply_patch` 工具执行前，在这些工具的参数里把占位符换回真值；模型请求和 tool-call 参数仍保留占位符，工具输出与会话日志的既有原文边界不变，和 `restoreLog` 相互独立 |
 | `maskKeys` | `true` | 仅 `dispatcher`：脱敏最终 JSON 中符合规则的非保护键名；不控制 `llm/stream` 的文本脱敏 |
 | `excludeProviders` | `[]` | 选择不脱敏的 provider |
 | `record` | `true` | 保存脱敏记录；关闭后只保留内存统计与最近记录 |
@@ -127,10 +128,11 @@ OpenViking 插件会把会话正文采集到记忆服务，服务端往往还会
 | 未识别内容 | 漏检和误伤都可能存在；短口令、明显占位写法、算法名及符合文件名判据的值有意不按通用凭据规则脱敏 |
 | 发出内容对照 | `vendorView` 副本仍可能含豁免或未命中的敏感原文，与会话日志同等敏感，不能当作无秘密的安全数据 |
 | 工具执行与合规 | 不阻止模型编写外发脚本；可选 `toolGuard` 只覆盖部分还原值外带场景，不能替代出口控制。记录证明发生过替换，不证明没有遗漏，也不构成合规认证 |
+| 编辑前还原 | `restoreEdits` 只把真值交给本地文件编辑工具的参数，不会把模型回复、工具调用记录或会话日志里的占位符换回；编辑工具的输入与输出仍可能与原有行为一样含原文 |
 | 存储／记忆服务的其他通道 | `egressHosts` 只覆盖宿主进程内经全局 dispatcher 的 HTTP 请求；MCP 子进程、`node:http`、WebSocket、附件、本地待发队列里的原文与已上传历史不在内 |
 | 出口 host 同时用于模型调用 | 以出口为先：该 host 的模型请求也不再还原；`egressHosts` 只应填存储或记忆服务 |
 
-真值与占位符的映射只留在当前进程内存，重启清空；仅靠值表记忆、当前规则无法识别的值，重启后仍可能原样发出。日志边界见 [ADR-0003](docs/adr/0003-restore-before-session-log.md)，保护区域见 [ADR-0004](docs/adr/0004-protected-regions.md)。
+真值与占位符的映射只留在当前进程内存，重启清空；仅靠值表记忆、当前规则无法识别的值，重启后仍可能原样发出。日志边界见 [ADR-0003](docs/adr/0003-restore-before-session-log.md)，编辑前还原见 [ADR-0046](docs/adr/0046-file-edit-argument-restore.md)，保护区域见 [ADR-0004](docs/adr/0004-protected-regions.md)。
 
 ## 界面
 

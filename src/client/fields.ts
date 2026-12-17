@@ -36,7 +36,7 @@ interface Base<K extends string> {
 }
 
 export type FieldSpec =
-  | (Base<'enabled' | 'secrets' | 'personal' | 'shape' | 'restoreLog' | 'maskKeys' | 'egressPersonal' | 'record' | 'recordContext' | 'vendorView' | 'showPanel'> & { kind: 'switch'; default: boolean })
+  | (Base<'enabled' | 'secrets' | 'personal' | 'shape' | 'restoreLog' | 'restoreEdits' | 'maskKeys' | 'egressPersonal' | 'record' | 'recordContext' | 'vendorView' | 'showPanel'> & { kind: 'switch'; default: boolean })
   | (Base<'toolGuard' | 'intercept' | 'egressNonJson'> & { kind: 'choice'; choices: readonly string[]; default: string; risky?: string })
   | (Base<'words' | 'allow' | 'egressHosts'> & { kind: 'list'; default: readonly string[]; anyCase: boolean; risky: 'add' | 'remove' })
   | (Base<'keepDays'> & { kind: 'count'; min: number; default: number })
@@ -56,6 +56,9 @@ export const FIELDS: readonly FieldSpec[] = [
   // off keeps the values out of the session log, and the agent sees placeholders too (docs/adr/0003).
   // On is the direction that costs: the real values go into the log, which sync, backups and exports carry
   { key: 'restoreLog', group: 'mask', kind: 'switch', default: false, risk: 'log', riskWhen: 'on' },
+  // Only the local file-editing tools receive the values; the model request,
+  // the tool-call log and the session log keep the placeholders (docs/adr/0046).
+  { key: 'restoreEdits', group: 'mask', kind: 'switch', default: false },
   // keys travel to the vendor too: off sends a secret used as a key as it is (docs/adr/0029)
   { key: 'maskKeys', group: 'mask', kind: 'switch', default: true, risk: 'send' },
   // words are matched as written, allow in any case (README, config.ts)
@@ -154,7 +157,7 @@ export interface SummaryPart {
 
 /** What a group's header says while it is folded, so the page can stay short without hiding the state. */
 export function groupSummary(g: GroupId, value: Record<string, unknown>): SummaryPart[] {
-  const on = (k: 'enabled' | 'secrets' | 'personal' | 'shape' | 'restoreLog' | 'maskKeys' | 'record' | 'vendorView' | 'showPanel'): boolean => switchValue(value[k], spec(k, 'switch').default)
+  const on = (k: 'enabled' | 'secrets' | 'personal' | 'shape' | 'restoreLog' | 'restoreEdits' | 'maskKeys' | 'record' | 'vendorView' | 'showPanel'): boolean => switchValue(value[k], spec(k, 'switch').default)
   // llm/stream never sees the final body: a summary must not claim a key-only
   // mask or a kept copy that this half cannot produce (docs/adr/0040)
   const stream = value.intercept === 'stream'
@@ -170,6 +173,7 @@ export function groupSummary(g: GroupId, value: Record<string, unknown>): Summar
       const guard = spec('toolGuard', 'choice')
       parts.push({ key: `cfg.s.toolGuard.${choiceValue(value.toolGuard, guard.choices, guard.default)}` })
       if (on('restoreLog')) parts.push({ key: 'cfg.s.restoreLog' })
+      if (on('restoreEdits')) parts.push({ key: 'cfg.s.restoreEdits' })
       return parts
     }
     case 'lists':

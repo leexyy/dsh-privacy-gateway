@@ -118,6 +118,12 @@ export interface PrivacyGatewayConfig {
    * placeholders too (docs/adr/0003).
    */
   restoreLog?: boolean
+  /**
+   * Put a value's placeholders back only in a local file-editing tool's
+   * arguments before that tool runs. The model request, the tool-call log and
+   * the reply keep the placeholders, unlike restoreLog (docs/adr/0046).
+   */
+  restoreEdits?: boolean
   /** Cookie names masked wherever NAME=value is written, beside the built-in list (BDUSS, JSESSIONID, …). */
   cookieNames?: string[]
   /** Cookie names never masked. */
@@ -218,6 +224,7 @@ function settingsSchema(Schema: SchemaFactory): ConfigSchema {
     toolGuard: Schema.union(['off', 'warn', 'block'] as const).default('off').volatile(),
     shape: Schema.boolean().default(false).volatile(),
     restoreLog: Schema.boolean().default(false).volatile(),
+    restoreEdits: Schema.boolean().default(false).volatile(),
     maskKeys: Schema.boolean().default(true).volatile(),
     egressHosts: Schema.array(Schema.string()).default([]).volatile(),
     egressPersonal: Schema.boolean().default(false).volatile(),
@@ -254,7 +261,7 @@ export type ResolvedConfig = Required<Omit<PrivacyGatewayConfig, 'showPanel' | '
 }
 
 /** The volatile fields the gateway rebuilds its rules and stores from; intercept is in it so a mode edit reaches `current()` at once (showPanel and excludeProviders are read where they are used). */
-export const LIVE_FIELDS = ['enabled', 'intercept', 'secrets', 'personal', 'words', 'allow', 'toolGuard', 'shape', 'restoreLog', 'maskKeys', 'egressHosts', 'egressPersonal', 'egressNonJson', 'record', 'keepDays', 'vendorView', 'recordContext'] as const
+export const LIVE_FIELDS = ['enabled', 'intercept', 'secrets', 'personal', 'words', 'allow', 'toolGuard', 'shape', 'restoreLog', 'restoreEdits', 'maskKeys', 'egressHosts', 'egressPersonal', 'egressNonJson', 'record', 'keepDays', 'vendorView', 'recordContext'] as const
 
 /** A string that changes when one of LIVE_FIELDS does. */
 export function liveMark(cfg: ResolvedConfig): string {
@@ -272,6 +279,7 @@ export const defaults: ResolvedConfig = {
   toolGuard: 'off',
   shape: false,
   restoreLog: false,
+  restoreEdits: false,
   maskKeys: true,
   egressHosts: [],
   egressPersonal: false,
@@ -333,6 +341,7 @@ export function resolveConfig(config: PrivacyGatewayConfig = {}): ResolvedConfig
     toolGuard: c.toolGuard === 'warn' || c.toolGuard === 'block' ? c.toolGuard : 'off',
     shape: bool(c.shape, defaults.shape),
     restoreLog: bool(c.restoreLog, defaults.restoreLog),
+    restoreEdits: bool(c.restoreEdits, defaults.restoreEdits),
     maskKeys: bool(c.maskKeys, defaults.maskKeys),
     // a paste of several lines or a comma-separated list is several targets
     // (docs/adr/0042)
