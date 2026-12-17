@@ -46,15 +46,15 @@ const p = (r: Omit<Rule, 'cat'>): Rule => ({ ...r, cat: 'personal' })
 
 /** A field's or a value's quote, if it has one: " or ', or \" in JSON written inside a string. */
 const QUOTE = `(?:\\\\?["'])?`
-/** The characters of a secret's value. */
-export const SECRET_CH = `[A-Za-z0-9_\\-./+=~!@#%^&*]`
+/** The characters of a secret's value, dollar signs included: passwords often contain them. */
+export const SECRET_CH = `[A-Za-z0-9_\\-./+=~!@#$%^&*]`
 /**
  * The most of them a value after a name is read to: = is one of them, so in
  * token=token=… the value from every name ran to the end of the text.
  */
 export const MAX_SECRET = 1024
-/** What a field holding a secret has in its name: DB_PASSWORD, apiKey, x-api-key, client_secret. */
-export const SECRET_NAMES = ['password', 'passwd', 'pwd', 'secret', 'token', 'api[_-]?key', 'access[_-]?key', 'private[_-]?key', 'credential']
+/** What a field holding a secret has in its name: DB_PASSWORD, apiKey, x-api-key, client_secret, custom-app-key, appSerect, app-security, license. */
+export const SECRET_NAMES = ['password', 'passwd', 'pwd', 'secret', 'token', 'api[_-]?key', 'access[_-]?key', 'private[_-]?key', 'credential', 'app[_-]?key', 'app[_-]?security', 'app[_-]?serect', 'license']
 
 const CJK_PASSWORD_NAMES = ['密码', '密碼', '口令', 'PIN码', 'PIN碼', 'PIN 码', '安全码', '安全碼', 'パスワード', '暗証番号', '비밀번호', '암호', '비번']
 const CJK_KEY_NAMES = [
@@ -65,7 +65,7 @@ const CJK_KEY_NAMES = [
 /** A value after one of names: after ：, :, =, 为, 為, 是, は or 는, quoted or not, or after nothing but a space. */
 function cjkNamed(names: readonly string[]): RegExp {
   return new RegExp(
-    `(?:${names.join('|')})[ \\t]*(?:[:：=][ \\t]*|[为為是][ \\t]*[:：]?[ \\t]*|は[ \\t]*|는[ \\t]*)?(?:\\\\?["'“「])?(${SECRET_CH}{3,63}[A-Za-z0-9_\\-/+=~!@#%^&*])`,
+    `(?:${names.join('|')})[ \\t]*(?:[:：=][ \\t]*|[为為是][ \\t]*[:：]?[ \\t]*|は[ \\t]*|는[ \\t]*)?(?:\\\\?["'“「])?(${SECRET_CH}{3,63}[A-Za-z0-9_\\-/+=~!@#$%^&*])`,
     'yid',
   )
 }
@@ -101,7 +101,7 @@ const localPart = (s: string, i: number): number => {
   while (k > 0 && i - k <= 64 && /[A-Za-z0-9._%+-]/.test(s[k - 1] as string)) k--
   return k < i ? k : -1
 }
-const SECRET_STARTS = ['pass', 'pwd', 'secret', 'token', 'api', 'access', 'private', 'credential']
+const SECRET_STARTS = ['pass', 'pwd', 'secret', 'token', 'api', 'access', 'private', 'credential', 'app', 'license']
 
 /*
  * A private key in PEM: its BEGIN line, then only what a PEM body has (base64,
@@ -191,7 +191,7 @@ export const rules: readonly Rule[] = [
   // Only a complete credential subject plus an explicit verb introduces a prose value.
   s({
     kind: 'SECRET',
-    re: new RegExp(`(?:password|passwd|pwd|secret|token|credential|api[ _-]?key|access[ _-]?key|private[ _-]?key)${QUOTE}[ \\t]{1,16}(?:is|equals)(?:[ \\t]{1,16}|[ \\t]{0,16}[:：][ \\t]{0,16})${QUOTE}(${SECRET_CH}{7,${MAX_SECRET - 1}}[A-Za-z0-9_\\-/+=~!@#%^&*])(?![A-Za-z0-9_\\-/+=~!@#%^&*])`, 'yid'),
+    re: new RegExp(`(?:password|passwd|pwd|secret|token|credential|api[ _-]?key|access[ _-]?key|private[ _-]?key)${QUOTE}[ \\t]{1,16}(?:is|equals)(?:[ \\t]{1,16}|[ \\t]{0,16}[:：][ \\t]{0,16})${QUOTE}(${SECRET_CH}{7,${MAX_SECRET - 1}}[A-Za-z0-9_\\-/+=~!@#$%^&*])(?![A-Za-z0-9_\\-/+=~!@#$%^&*])`, 'yid'),
     fold: SECRET_STARTS, anchor: wordAt, ok: namedValue, at: fieldAt, field: 'credential',
   }),
   // a field called key and nothing more ("key": "oc_sk_…"): only a long value of letters and digits both
@@ -213,7 +213,7 @@ export const rules: readonly Rule[] = [
   s({
     kind: 'SECRET',
     re: new RegExp(
-      `(?:(?:${SECRET_NAMES.join('|')})(?:[A-Za-z0-9_.-]{0,64}key| key)?|api[ ]key|access[ ]key|(?<![A-Za-z0-9_.-])key|\\bpin(?:[ ]?code)?)${QUOTE}[ \\t]*(?:[为為是][ \\t]*[:：]?|：)[ \\t]*(?:\\\\?["'“「])?(${SECRET_CH}{3,${MAX_SECRET}}[A-Za-z0-9_\\-/+=~!@#%^&*])`,
+      `(?:(?:${SECRET_NAMES.join('|')})(?:[A-Za-z0-9_.-]{0,64}key| key)?|api[ ]key|access[ ]key|(?<![A-Za-z0-9_.-])key|\\bpin(?:[ ]?code)?)${QUOTE}[ \\t]*(?:[为為是][ \\t]*[:：]?|：)[ \\t]*(?:\\\\?["'“「])?(${SECRET_CH}{3,${MAX_SECRET}}[A-Za-z0-9_\\-/+=~!@#$%^&*])`,
       'yid',
     ),
     markers: ['为', '為', '是', '：'],

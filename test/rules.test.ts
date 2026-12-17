@@ -115,6 +115,25 @@ test('a field named for a secret masks its value; code, paths and versions are l
   assert.deepEqual(masked(`token = ${dotted}`), [dotted])
 })
 
+test('app credential and license fields mask their values, not the field names', () => {
+  const value = 'a1b2' + 'c3d4' + 'e5f6' + 'g7h8'
+  const special = 'q7F9' + 'm2K8' + '$r4Z6' + '@p1N3'
+  for (const name of ['custom-app-key', 'appSerect', 'app-security', 'license']) {
+    const { masker } = setup()
+    const result = masker.maskText(`${name}: ${value}`)
+    assert.equal(result.n, 1, name)
+    assert.ok(result.text.startsWith(`${name}: ⟦DSH_REDACTED:SECRET_`), name)
+    assert.ok(!result.text.includes(value), name)
+    assert.deepEqual(masked(JSON.stringify({ [name]: value })), [value], `${name} in JSON`)
+    assert.deepEqual(masked(`${name}'s docs: ${value}`), [], `${name} outside an assignment`)
+  }
+  assert.deepEqual(masked(`appSerect: ${special}`), [special])
+  // The field-family forms of the same credential names keep masking too.
+  for (const name of ['appKey', 'app_key', 'app-key', 'appSecurity', 'app_security']) {
+    assert.deepEqual(masked(`${name}: ${value}`), [value], name)
+  }
+})
+
 // A model's file name, as ComfyUI's PowerShell dump of a workflow has it (issue #1). Built from
 // pieces, so no literal in the repository reads as a file name's.
 const MODEL_FILE = ['sample', 'upscaler', 'x4', 'conv', '1', 'bf16'].join('_') + '.safetensors'
