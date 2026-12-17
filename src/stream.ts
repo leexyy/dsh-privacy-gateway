@@ -138,8 +138,9 @@ export function maskStructuredRequest(engine: StreamEngine, options: WireRequest
     return r.text
   }
   const maskText = (raw: string, at: Place, env = false, tool = false): string | undefined =>
-    accumulate(engine.maskStructuredText(raw, { at, env, tool }))
-  const maskArgs = (raw: string, at: Place): string | undefined => accumulate(engine.maskStructuredJSON(raw, { at }))
+    accumulate(engine.maskStructuredText(raw, { at, env, tool, ...(session !== undefined ? { session } : {}) }))
+  const maskArgs = (raw: string, at: Place): string | undefined =>
+    accumulate(engine.maskStructuredJSON(raw, { at, ...(session !== undefined ? { session } : {}) }))
 
   let nextMessages: readonly WireMessage[] | undefined
   let nextSystem: string | readonly WireBlock[] | undefined

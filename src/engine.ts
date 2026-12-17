@@ -6,7 +6,6 @@ import { maskEgressJSON } from './redact/egress.ts'
 import { AuditProjection, oneShotProjection, warnedView } from './redact/audit.ts'
 import { newTally, Restorer, type StreamRestorer, type Tally, type ToolGuard } from './redact/restore.ts'
 import { knownKind } from './redact/kinds.ts'
-import { bodies } from './redact/placeholder.ts'
 import { FirstSending } from './first.ts'
 import type { ViewStore } from './views.ts'
 import { envBlockRanges } from './protect.ts'
@@ -72,6 +71,8 @@ export interface StructuredMaskMeta {
   env?: boolean
   /** A tool definition, skipped while protectTools is on. */
   tool?: boolean
+  /** Session whose request carries the text, for the restoreEdits session check. */
+  session?: string
 }
 
 export interface StructuredMaskResult {
@@ -317,24 +318,22 @@ export class PrivacyEngine implements RedactionEngine {
     return this.#masker.preview(text)
   }
 
+  /** Whether local file-edit argument restoration is currently on. */
+  get restoreEditsEnabled(): boolean {
+    return this.#restoreEdits
+  }
+
   /**
    * Puts a local file-edit argument's placeholders back when `restoreEdits` is
-   * on. This is not the reply restore point: the model request, the tool-call
-   * log and the session log keep the placeholders the model wrote.
+   * on. `session` limits the eligible mappings to placeholders that session
+   * saw in a masked request; an unknown session or origin keeps the old view.
+   * This is not the reply restore point: the model request, the tool-call log
+   * and the session log keep the placeholders the model wrote.
    */
-  restoreEditArg(text: string): string {
+  restoreEditArg(text: string, session?: string): string {
     if (!this.#restoreEdits) return text
-    const restored = this.#restorer.restoreText(text, false)
-    // A placeholder-shaped body that is still here was not in the table (or is
-    // an egress marker, which never restores). Handing it to a write tool would
-    // silently put it in the file, so refuse before the tool body runs.
-    const left = bodies(restored).length
-    if (left > 0) {
-      throw new Error(
-        `dsh-privacy-gateway: local file edit stopped because ${left} placeholder${left === 1 ? '' : 's'} could not be restored; no file was changed. The value may have left the in-memory table (for example after a restart). Ask the user to provide the value again; do not retry with the placeholder.`,
-      )
-    }
-    return restored
+    const allow = session === undefined ? undefined : (placeholder: string) => this.#table.allowsSession(placeholder, session)
+    return this.#restorer.restoreText(text, false, undefined, false, false, false, allow)
   }
 
   /** Masks one free-text string of a structured llm/stream request. */
@@ -344,6 +343,7 @@ export class PrivacyEngine implements RedactionEngine {
     const trueforms: Array<[string, string]> = []
     const r = this.#masker.maskText(text, false, keep, meta.at, trueforms)
     this.#rememberAudit(trueforms)
+    this.#rememberSessions(trueforms, meta.session)
     return this.#structuredResult(r)
   }
 
@@ -353,6 +353,7 @@ export class PrivacyEngine implements RedactionEngine {
     const trueforms: Array<[string, string]> = []
     const r = this.#masker.maskText(text, true, [], meta.at, trueforms)
     this.#rememberAudit(trueforms)
+    this.#rememberSessions(trueforms, meta.session)
     return this.#structuredResult(r)
   }
 
@@ -536,6 +537,14 @@ export class PrivacyEngine implements RedactionEngine {
     if (forms.length > 0) this.#touch()
   }
 
+  /** Remember which session saw a placeholder; only real table entries count. */
+  #rememberSessions(forms: ReadonlyArray<readonly [string, string]>, session: string | undefined): void {
+    if (session === undefined) return
+    for (const [value, placeholder] of forms) {
+      if (this.#table.get(placeholder) === value) this.#table.noteSession(placeholder, session)
+    }
+  }
+
   /**
    * What the reply path actually did (docs/adr/0039). A setting on is not
    * proof: an empty table, a reply that never came or a guard turned off all
@@ -656,6 +665,7 @@ export class PrivacyEngine implements RedactionEngine {
       this.records.add({ ...record, blocked: true }, info.session)
       throw new RequestBlocked(blocks)
     }
+    this.#rememberSessions(r.trueforms ?? [], info.session)
     if (info.session !== undefined && step !== undefined) {
       for (const v of values) this.#first.note(info.session, v.placeholder, step)
     }

@@ -85,6 +85,8 @@ export class ValueTable {
   #bits = new Uint32Array(BITS / 32)
   /** made-up key → its kind (docs/adr/0015); their values are in #values with the placeholders'. */
   #shapes = new Map<string, string>()
+  /** placeholder → the sessions that saw it in a masked model request. */
+  #sessions = new Map<string, Set<string>>()
   /** The made-up keys by their first MIN_KNOWN characters, and the gram filter over them. */
   #shapeHeads = new Map<string, string[]>()
   #shapeBits = new Uint32Array(BITS / 32)
@@ -205,6 +207,28 @@ export class ValueTable {
     return this.#values.get(placeholder)
   }
 
+  /** Notes that a session has seen this placeholder in one of its masked requests. */
+  noteSession(placeholder: string, session: string): void {
+    if (!this.#values.has(placeholder)) return
+    let seen = this.#sessions.get(placeholder)
+    if (seen === undefined) {
+      seen = new Set()
+      this.#sessions.set(placeholder, seen)
+    }
+    seen.add(session)
+  }
+
+  /**
+   * Whether the session may restore this placeholder. A placeholder whose
+   * origin is unknown (for example one learned before this bookkeeping) stays
+   * restorable; one seen in any known session is limited to those sessions.
+   */
+  allowsSession(placeholder: string, session: string | undefined): boolean {
+    if (session === undefined) return true
+    const seen = this.#sessions.get(placeholder)
+    return seen === undefined || seen.has(session)
+  }
+
   /** An in-memory audit snapshot, never a record or Remote payload. Strings are shared, not copied. */
   trueforms(): Array<[value: string, placeholder: string]> {
     return [...this.#values].map(([placeholder, value]) => [value, placeholder])
@@ -269,6 +293,7 @@ export class ValueTable {
     for (const k of this.#values.keys()) {
       if (drop-- <= 0) break
       this.#values.delete(k)
+      this.#sessions.delete(k)
     }
     this.#known = new Map()
     this.#byValue = new Map()

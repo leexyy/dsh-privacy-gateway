@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { bestEffort, reportBestEffortTo } from './besteffort.ts'
 import { langOf, runPrivacyCommand, type PrivacyFace } from './command.ts'
 import { liveBool, liveMark, liveStrings, resolveConfig, viewsEnabled, type Intercept, type PrivacyGatewayConfig, type ResolvedConfig } from './config.ts'
-import { installEditRestore, type EditAgent } from './edit-restore.ts'
+import { EDIT_TOOL_NAMES, findSensitiveFields, installEditRestore, uncoveredPlaceholderAsk, uncoveredSensitiveAsk, type EditAgent } from './edit-restore.ts'
 import { installGateway } from './install.ts'
 import { PrivacyEngine } from './engine.ts'
 import { OutboundTracker } from './outbound.ts'
@@ -69,6 +69,8 @@ export interface PluginEvents {
   (name: 'agent/created', listener: (payload: { agent: unknown }) => void): unknown
   /** An Agent is gone; its scoped tool registrations are no longer needed. */
   (name: 'agent/disposed', listener: (payload: { agent: unknown }) => void): unknown
+  /** A tool call is about to run; non-edit tools cannot receive restored values. */
+  (name: 'tools/pre-execute', listener: (exec: { name?: unknown; arguments?: unknown }, next: () => Promise<unknown>) => Promise<unknown>): unknown
 }
 
 // Minimal structural typing against the host ctx; keeps the plugin independent
@@ -200,6 +202,20 @@ export function apply(ctx: PluginContext, config: PrivacyGatewayConfig = {}): vo
   const optional = (name: string): unknown => {
     try {
       return ctx.get?.(name)
+    } catch {
+      return undefined
+    }
+  }
+  /** The session's current working directory, for the restoreEdits path boundary. */
+  const sessionWorkspace = (agent: unknown): string | undefined => {
+    try {
+      const session = (agent as { session?: unknown } | undefined)?.session
+      if (session === undefined) return undefined
+      const working = optional('workingDirectory') as { get?(session: unknown): string | undefined } | undefined
+      const currentDirectory = working?.get?.(session)
+      if (typeof currentDirectory === 'string' && currentDirectory !== '') return currentDirectory
+      const header = (session as { header?: { cwd?: unknown } }).header
+      return typeof header?.cwd === 'string' && header.cwd !== '' ? header.cwd : undefined
     } catch {
       return undefined
     }
@@ -408,7 +424,10 @@ export function apply(ctx: PluginContext, config: PrivacyGatewayConfig = {}): vo
       }
       child.effect(() => {
         if (scoped.tools === undefined) return () => {}
-        const editRestore = installEditRestore(scoped.tools, (text) => engine.restoreEditArg(text))
+        const editRestore = installEditRestore(scoped.tools, (text, session) => engine.restoreEditArg(text, session), {
+          enabled: () => engine.restoreEditsEnabled,
+          workspace: (agent) => sessionWorkspace(agent),
+        })
         for (const agent of scoped.agents?.list?.() ?? []) editRestore.wrap(agent)
         const offCreated = child.on?.('agent/created', (payload) => {
           if (payload.agent !== null && typeof payload.agent === 'object') editRestore.wrap(payload.agent as EditAgent)
@@ -424,6 +443,20 @@ export function apply(ctx: PluginContext, config: PrivacyGatewayConfig = {}): vo
       })
     })
   }
+  // A tool outside the three local editors cannot receive a restored value.
+  // If its arguments still carry placeholders, let the user decide before it
+  // can write them into a script, document or remote service.
+  ctx.on?.('tools/pre-execute', async (exec, next) => {
+    const c = current()
+    if (!c.restoreEdits) return next()
+    const name = typeof exec.name === 'string' ? exec.name : ''
+    if (name === '' || EDIT_TOOL_NAMES.includes(name)) return next()
+    const ask = uncoveredPlaceholderAsk(name, exec.arguments)
+    if (ask !== undefined) return { kind: 'ask', ...ask }
+    const sensitive = findSensitiveFields(exec.arguments, (text) => engine.preview(text))
+    const sensitiveAsk = uncoveredSensitiveAsk(name, sensitive)
+    return sensitiveAsk === undefined ? next() : { kind: 'ask', ...sensitiveAsk }
+  })
   // the settings card's Remote service; the gateway does not depend on it
   if (ctx.plugin) {
     const sessionLabel = (session: string, recent = records.recent(1, session)): string | undefined => {

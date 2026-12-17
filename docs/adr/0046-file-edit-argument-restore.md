@@ -31,3 +31,15 @@ ADR-0003 的 `restoreLog` 是回复方向的唯一还原点：打开它，占位
 - **未还原即拒绝**：还原后 `bodies()` 仍能识别出网关占位符（包括 `EGRESS_REDACTED` 单向标记、重启或值表淘汰后的旧占位符、拼错的哈希）时，`engine.restoreEditArg()` 在原工具执行前抛错，错误说明未还原数量且**没有文件被改动**。即使占位符在 `new_string`、`content` 或 `apply_patch` 的新增行里，也不会被静默写入。
 - 该检查只在 `restoreEdits` 打开时生效；关闭时保持透传。它按占位符形状判断，因此也会拒绝有意写入文件的占位符样式文本（误报）；不构成合法占位符形状的残缺文本则检测不到。这两点是 fail-closed 的已知取舍，使用说明与配置提示写明“未识别占位符会报错且不执行编辑”。
 - **失败保护的实机验证（2026-12-17）**：安装新构建后，`write` 的 `content` 含未映射占位符时返回错误且目标文件不存在；`edit` 的 `new_string` 含未映射占位符时返回错误且原文件保持原样；同一轮中用映射成功的占位符做 `edit` 仍能正常改动文件。
+
+## 更新（2026-12-17，第二次）：诊断、会话隔离与覆盖边界
+
+本节取代上文关于错误文案和失败保护位置的细节。
+
+- **详细拒绝**：未还原检查移到工具包装层；错误逐个列出 `edit.old_string`、`write.content`、`apply_patch.input` 等字段、1 起始的行列、完整占位符和原因（当前会话值表没有映射，或 `EGRESS_REDACTED` 是永不还原的单向标记），最多 5 条；并明确 `no file was changed`。占位符可以显示，真值不显示；`engine.restoreEditArg(text, session?)` 只负责还原，不再抛错。
+- **成功与残缺提示**：成功还原通过原工具定义的 `finalizeContent` 在工具结果追加清单（字段、行列、占位符；不显示真值），让“字面占位符被误还原”能在提交前被发现。文本里仍残留 `DSH_REDACTED:`/`EGRESS_REDACTED:` 这种像占位符但不完整的片段时，追加警告而不阻止；`shape` 等无法列出的还原给一条通用提示，说明同形假 key 的残留检查不完整。
+- **会话隔离**：`ValueTable` 记录 placeholder → session 集合；`maskRequest` 的 `trueforms` 与 stream 结构化脱敏的 `meta.session` 在成功 masking 后记录 session。`restoreEditArg` 只允许当前 session 见过的 placeholder；origin 未知（历史项）或调用没有 session 时保持旧行为。该集合随值表项淘汰；同一值同 kind 重复 masking 仍是同一 placeholder、同一表项。
+- **工作区边界**：只有本次调用确实发生还原时才检查目标。`edit`/`write` 取 `file_path`，`apply_patch` 取 patch 头里的 Add/Update/Delete/Move 路径，必须位于 `workingDirectory.get(agent.session)` 的当前工作区内；无法确定工作区，或 `exec.host` 指向非本地 host 时拒绝并明确说明。未发生还原时包装器不改变宿主自己的路径策略。
+- **未覆盖工具**：`tools/pre-execute` 监听器对 `edit`/`write`/`apply_patch` 以外的工具扫描所有字符串参数；发现完整占位符时返回 `ask`，中英文 `displayReason` 列出字段、行列和占位符；没有占位符时再用 `engine.preview()` 按当前规则扫描敏感值，发现时只列字段与 kind、不显示原值，同样返回 `ask`。用户批准后才运行（运行的是原参数，占位符不会还原）。因此 `pwsh` 写 Office 文档、MCP 或自定义编辑工具不会被静默放过；但只能检查工具参数里的内容，无法证明脚本内部或外部文件里的内容。
+- **明确未解决**：工具输出/session log 仍可能保留原文；`shape` 的同形假 key 在残留检查之外；任意不完整/截断文本只能启发式提示；`bash`/`pwsh`/MCP 的实际文件改写不会自动还原。这些在配置提示与 README 中写明。
+- **实机验证（2026-12-17）**：刷新 desktop profile 并重载后，读取随机合成的 `appSerect` 文件得到占位符，随后 `edit` 成功；成功结果末尾出现带 `edit.old_string: line 1, column 12` 和占位符的还原提示（不含真值）。同一占位符用于工作区外的目标时被拒绝并列出目标与工作区根；`write.content` 含未映射占位符时错误列出 `write.content: line 1, column 12`、占位符和原因，且目标文件未创建。会话隔离与未覆盖工具的 `ask` 决策由单测覆盖；未在真实 UI 上点击批准询问。

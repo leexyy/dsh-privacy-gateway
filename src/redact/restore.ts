@@ -276,28 +276,29 @@ export class Restorer {
    * a value goes in escaped. `leave` puts nothing back: the places are counted
    * as left (toolGuard block). `plain` puts back only values that need no
    * escaping: the text is JSON this restorer could not read, and a value with
-   * a quote in it would break it.
+   * a quote in it would break it. `allow` leaves a placeholder in place where
+   * the caller cannot use it (restoreEdits' per-session scope).
    */
-  restoreText(s: string, escaped = false, tally?: Tally, tool = false, leave = false, plain = false): string {
+  restoreText(s: string, escaped = false, tally?: Tally, tool = false, leave = false, plain = false, allow?: (placeholder: string) => boolean): string {
     if (tally) tally.sawReply = true
     if (this.#table.size === 0) return s
     const shapes = this.#table.shapes > 0
     if (!shapes && !s.includes('_')) return s
     if (leave) {
       const scratch = newTally()
-      this.restoreText(s, escaped, scratch, tool, false, plain)
+      this.restoreText(s, escaped, scratch, tool, false, plain, allow)
       if (tally) {
         for (const n of scratch.restored.values()) tally.exfilBlocked += n
         tally.unmapped += scratch.unmapped
       }
       return s
     }
-    const out = s.includes('_') ? this.#placeholders(s, escaped, tally, tool, plain) : s
-    return shapes ? this.#shapes(out, tally, tool) : out
+    const out = s.includes('_') ? this.#placeholders(s, escaped, tally, tool, plain, allow) : s
+    return shapes ? this.#shapes(out, tally, tool, allow) : out
   }
 
   /** Puts back the made-up keys in s (docs/adr/0015): a key and its value need no escaping. */
-  #shapes(s: string, tally: Tally | undefined, tool: boolean): string {
+  #shapes(s: string, tally: Tally | undefined, tool: boolean, allow?: (placeholder: string) => boolean): string {
     const spans = this.#table.shapeSpans(s)
     if (spans.length === 0) return s
     const out: string[] = []
@@ -305,6 +306,7 @@ export class Restorer {
     for (const sp of spans) {
       const v = this.#table.get(sp.shape)
       if (v === undefined) continue
+      if (allow !== undefined && !allow(sp.shape)) continue
       out.push(s.slice(last, sp.start), v)
       last = sp.end
       if (tally) {
@@ -317,7 +319,7 @@ export class Restorer {
     return out.join('')
   }
 
-  #placeholders(s: string, escaped: boolean, tally: Tally | undefined, tool: boolean, plain: boolean): string {
+  #placeholders(s: string, escaped: boolean, tally: Tally | undefined, tool: boolean, plain: boolean, allow?: (placeholder: string) => boolean): string {
     // the masker reads a nested JSON text's escaped brackets too; so does this
     const view = readable(s)
     const text = view ? view.text : s
@@ -346,6 +348,7 @@ export class Restorer {
         continue
       }
       if (plain && jsonEscape(v) !== v) continue
+      if (allow !== undefined && !allow(p)) continue
       if (tally) {
         tally.restored.set(p, (tally.restored.get(p) ?? 0) + 1)
         if (tool) tally.inTools++
