@@ -100,7 +100,7 @@ Edit everyday settings on this plugin's Configure page. Changes are saved immedi
 | `words` | `[]` | Custom terms replaced with `TERM` placeholders |
 | `allow` | `[]` | Values never masked; case-insensitive whole-value matching |
 | `restoreLog` | `false` | Restore reply placeholders to real values. Enabling it can expose real values to the agent, tools and session log, and therefore to sync, sharing, backups and exports |
-| `restoreEdits` | `false` | Restore placeholders only in local `edit`, `write` and `apply_patch` tool arguments before those tools run. The model request and tool-call arguments keep placeholders; tool output and the session log keep their existing plaintext boundary; independent of `restoreLog` |
+| `restoreEdits` | `false` | Restore placeholders only in local `edit`, `write` and `apply_patch` tool arguments before those tools run. If any placeholder cannot be restored, the edit is refused with an error and no file is changed. The model request and tool-call arguments keep placeholders; tool output and the session log keep their existing plaintext boundary; independent of `restoreLog` |
 | `maskKeys` | `true` | `dispatcher` only: mask matching, unprotected keys in the final JSON body; does not control `llm/stream` text redaction |
 | `excludeProviders` | `[]` | Select providers whose requests are not masked |
 | `record` | `true` | Save redaction records; when off, retain only in-memory statistics and recent records |

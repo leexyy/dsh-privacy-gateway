@@ -8,6 +8,17 @@
 /** The local file-editing tools whose arguments can carry placeholders. */
 export const EDIT_TOOL_NAMES: readonly string[] = ['edit', 'write', 'apply_patch']
 
+/**
+ * The content fields these tools read. `file_path`, `justification` and the
+ * sandbox fields are control input: they stay as sent, so an approval or path
+ * check never saw one name and the tool body gets another.
+ */
+const EDIT_ARG_FIELDS: Record<string, readonly string[]> = {
+  edit: ['old_string', 'new_string'],
+  write: ['content'],
+  apply_patch: ['input'],
+}
+
 /** A tool definition, structurally: the wrapper keeps every field of the original. */
 export interface EditToolDefinition {
   readonly name: string
@@ -29,23 +40,28 @@ export interface EditAgent {
   }
 }
 
-/** Restores every string inside a tool-argument value, preserving its shape. */
-export function restoreEditArgs(value: unknown, restore: (text: string) => string): unknown {
-  if (typeof value === 'string') return restore(value)
-  if (Array.isArray(value)) return value.map((item) => restoreEditArgs(item, restore))
-  if (value !== null && typeof value === 'object') {
-    const out: Record<string, unknown> = {}
-    for (const [key, item] of Object.entries(value)) {
-      Object.defineProperty(out, key, {
-        value: restoreEditArgs(item, restore),
-        enumerable: true,
-        configurable: true,
-        writable: true,
-      })
+/**
+ * Restores only a named tool's content fields. A shallow copy is enough:
+ * these fields are strings, and control fields (`file_path`, justification,
+ * sandbox permissions) must not differ between policy and the tool body.
+ */
+export function restoreEditArgs(toolName: string, value: unknown, restore: (text: string) => string): unknown {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return value
+  const fields = EDIT_ARG_FIELDS[toolName]
+  if (fields === undefined) return value
+  const source = value as Record<string, unknown>
+  const out: Record<string, unknown> = { ...source }
+  let changed = false
+  for (const field of fields) {
+    const item = source[field]
+    if (typeof item !== 'string') continue
+    const next = restore(item)
+    if (next !== item) {
+      out[field] = next
+      changed = true
     }
-    return out
   }
-  return value
+  return changed ? out : value
 }
 
 /**
@@ -56,8 +72,8 @@ export function restoreEditArgs(value: unknown, restore: (text: string) => strin
 export function wrapEditTool(tool: EditToolDefinition, restore: (text: string) => string): EditToolDefinition {
   return {
     ...tool,
-    execute(args: unknown, exec: unknown): Promise<unknown> {
-      return tool.execute(restoreEditArgs(args, restore), exec)
+    async execute(args: unknown, exec: unknown): Promise<unknown> {
+      return tool.execute(restoreEditArgs(tool.name, args, restore), exec)
     },
   }
 }

@@ -100,7 +100,7 @@ OpenViking 插件会把会话正文采集到记忆服务，服务端往往还会
 | `words` | `[]` | 自定义敏感词，替换为 `TERM` 占位符 |
 | `allow` | `[]` | 永不脱敏的值，整值匹配、不分大小写 |
 | `restoreLog` | `false` | 将回复占位符换回真值；开启后 agent、工具及会话日志都可能拿到真值，同步、分享、备份与导出也会带走真值 |
-| `restoreEdits` | `false` | 仅本地 `edit`、`write`、`apply_patch` 工具执行前，在这些工具的参数里把占位符换回真值；模型请求和 tool-call 参数仍保留占位符，工具输出与会话日志的既有原文边界不变，和 `restoreLog` 相互独立 |
+| `restoreEdits` | `false` | 仅本地 `edit`、`write`、`apply_patch` 工具执行前，在这些工具的参数里把占位符换回真值；还原后仍有未识别占位符就报错并不执行编辑；模型请求和 tool-call 参数仍保留占位符，工具输出与会话日志的既有原文边界不变，和 `restoreLog` 相互独立 |
 | `maskKeys` | `true` | 仅 `dispatcher`：脱敏最终 JSON 中符合规则的非保护键名；不控制 `llm/stream` 的文本脱敏 |
 | `excludeProviders` | `[]` | 选择不脱敏的 provider |
 | `record` | `true` | 保存脱敏记录；关闭后只保留内存统计与最近记录 |

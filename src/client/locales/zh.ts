@@ -233,7 +233,7 @@ export const zh = {
   'cfg.f.restoreLog': '会话日志写入真值',
   'cfg.f.restoreLog.hint': '关闭（默认）时，回复里的占位符原样写进会话日志，不将它们还原成真值，agent 拿到的也是占位符；用户输入和工具输出仍可能含原文。打开后占位符在落盘前换回真值，agent 与日志都拿到真值——回复方向只有这一个还原点，两边必然一致。打开后会话同步、备份、分享、导出会带走真值，所以打开前要确认。',
   'cfg.f.restoreEdits': '文件编辑前还原值',
-  'cfg.f.restoreEdits.hint': '打开后，本地 edit、write、apply_patch 工具执行前，参数里的占位符会换回真值，方便修改含敏感值的文件；模型请求和 tool-call 参数仍保留占位符，工具输出与会话日志的原有原文不受影响。只作用于这三个本地文件编辑工具，不改变 restoreLog 的回复还原行为。',
+  'cfg.f.restoreEdits.hint': '打开后，本地 edit、write、apply_patch 工具执行前，参数里的占位符会换回真值，方便修改含敏感值的文件；模型请求和 tool-call 参数仍保留占位符，工具输出与会话日志的原有原文不受影响。还原后仍含无法还原的占位符时会报错，并且不执行该次编辑。只作用于这三个本地文件编辑工具，不改变 restoreLog 的回复还原行为。',
   'cfg.f.words': '自定义敏感词',
   'cfg.f.words.hint': '项目代号、客户名等，按原样换成 TERM 占位符。回车或点「添加」加入。',
   'cfg.f.words.placeholder': '输入一个词',

@@ -15,24 +15,35 @@ import {
 import { PrivacyEngine } from '../src/engine.ts'
 
 const VALUE = 'Kx9' + '$Pq2' + '@Rt6' + '*Vw4' + '#Zb8'
+const UNMAPPED = '⟦DSH_REDACTED:SECRET_aaaaaaaa⟧'
 
-test('restoreEditArgs restores every string and leaves its input unchanged', () => {
+test('restoreEditArgs restores content fields only and leaves control fields unchanged', () => {
   const args = {
-    file_path: 'notes.txt',
+    file_path: 'notes PLACEHOLDER.txt',
     old_string: 'old PLACEHOLDER here',
     new_string: 'new PLACEHOLDER here',
     replace_all: false,
+    justification: 'because PLACEHOLDER',
     extra: [null, 'PLACEHOLDER', 7],
   }
-  assert.deepEqual(restoreEditArgs(args, (text) => text.replaceAll('PLACEHOLDER', 'secret')), {
-    file_path: 'notes.txt',
+  assert.deepEqual(restoreEditArgs('edit', args, (text) => text.replaceAll('PLACEHOLDER', 'secret')), {
+    file_path: 'notes PLACEHOLDER.txt',
     old_string: 'old secret here',
     new_string: 'new secret here',
     replace_all: false,
-    extra: [null, 'secret', 7],
+    justification: 'because PLACEHOLDER',
+    extra: [null, 'PLACEHOLDER', 7],
   })
   assert.equal(args.old_string, 'old PLACEHOLDER here')
-  assert.equal(JSON.parse(JSON.stringify(restoreEditArgs({ old_string: '__proto__' }, (text) => text))).old_string, '__proto__')
+  assert.deepEqual(restoreEditArgs('write', { file_path: 'PLACEHOLDER', content: 'PLACEHOLDER', justification: 'PLACEHOLDER' }, (text) => text.replaceAll('PLACEHOLDER', VALUE)), {
+    file_path: 'PLACEHOLDER',
+    content: VALUE,
+    justification: 'PLACEHOLDER',
+  })
+  assert.deepEqual(restoreEditArgs('apply_patch', { input: 'PLACEHOLDER', justification: 'PLACEHOLDER' }, (text) => text.replaceAll('PLACEHOLDER', VALUE)), {
+    input: VALUE,
+    justification: 'PLACEHOLDER',
+  })
 })
 
 test('a wrapped edit tool calls the original with restored arguments and keeps its definition', async () => {
@@ -55,6 +66,30 @@ test('a wrapped edit tool calls the original with restored arguments and keeps i
   assert.deepEqual(calls, [{ old_string: VALUE, new_string: `new ${VALUE}`, replace_all: false }])
   assert.equal(await original.execute({ old_string: 'PLACEHOLDER' }, exec), 'done')
   assert.deepEqual(calls[1], { old_string: 'PLACEHOLDER' })
+})
+
+test('a wrapped edit tool refuses an unresolved placeholder before calling the original', async () => {
+  const engine = new PrivacyEngine(randomBytes(32), resolveConfig({ ...defaults, restoreEdits: true, restoreLog: false }))
+  let calls = 0
+  const original: EditToolDefinition = {
+    name: 'edit',
+    output: { schema: {}, render: () => [] },
+    execute: async (args) => {
+      calls++
+      return args
+    },
+  }
+  const wrapped = wrapEditTool(original, (text) => engine.restoreEditArg(text))
+  await assert.rejects(
+    wrapped.execute({ file_path: 'probe.txt', old_string: `appSerect: ${UNMAPPED}`, new_string: 'marker: ok' }, {}),
+    /local file edit stopped because 1 placeholder could not be restored; no file was changed/,
+  )
+  assert.equal(calls, 0)
+  // Turning restoreEdits off restores the old pass-through behavior; the guard
+  // belongs to the restore feature, not to ordinary literal file content.
+  engine.reconfigure(resolveConfig({ ...defaults, restoreEdits: false, restoreLog: false }))
+  assert.deepEqual(await wrapped.execute({ old_string: `appSerect: ${UNMAPPED}` }, {}), { old_string: `appSerect: ${UNMAPPED}` })
+  assert.equal(calls, 1)
 })
 
 test('installEditRestore registers only the local edit tools in an Agent scope and disposes them', async () => {
@@ -82,6 +117,7 @@ test('installEditRestore registers only the local edit tools in an Agent scope a
   assert.deepEqual(registered.map((tool) => tool.name), [...EDIT_TOOL_NAMES])
   assert.deepEqual(await registered[0]!.execute({ old_string: 'PLACEHOLDER' }, {}), { old_string: VALUE })
   assert.deepEqual(await registered[1]!.execute({ content: 'PLACEHOLDER' }, {}), { content: VALUE })
+  assert.deepEqual(await registered[2]!.execute({ input: 'PLACEHOLDER' }, {}), { input: VALUE })
   install.wrap(agent)
   assert.equal(registered.length, EDIT_TOOL_NAMES.length)
   install.dispose()

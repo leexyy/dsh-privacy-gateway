@@ -6,6 +6,7 @@ import { maskEgressJSON } from './redact/egress.ts'
 import { AuditProjection, oneShotProjection, warnedView } from './redact/audit.ts'
 import { newTally, Restorer, type StreamRestorer, type Tally, type ToolGuard } from './redact/restore.ts'
 import { knownKind } from './redact/kinds.ts'
+import { bodies } from './redact/placeholder.ts'
 import { FirstSending } from './first.ts'
 import type { ViewStore } from './views.ts'
 import { envBlockRanges } from './protect.ts'
@@ -322,7 +323,18 @@ export class PrivacyEngine implements RedactionEngine {
    * log and the session log keep the placeholders the model wrote.
    */
   restoreEditArg(text: string): string {
-    return this.#restoreEdits ? this.#restorer.restoreText(text, false) : text
+    if (!this.#restoreEdits) return text
+    const restored = this.#restorer.restoreText(text, false)
+    // A placeholder-shaped body that is still here was not in the table (or is
+    // an egress marker, which never restores). Handing it to a write tool would
+    // silently put it in the file, so refuse before the tool body runs.
+    const left = bodies(restored).length
+    if (left > 0) {
+      throw new Error(
+        `dsh-privacy-gateway: local file edit stopped because ${left} placeholder${left === 1 ? '' : 's'} could not be restored; no file was changed. The value may have left the in-memory table (for example after a restart). Ask the user to provide the value again; do not retry with the placeholder.`,
+      )
+    }
+    return restored
   }
 
   /** Masks one free-text string of a structured llm/stream request. */
