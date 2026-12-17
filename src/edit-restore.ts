@@ -296,7 +296,7 @@ function refusalMessage(issues: readonly PlaceIssue[]): string {
   return [
     'dsh-privacy-gateway: file edit refused; no file was changed.',
     ...shown,
-    'The placeholder was left unchanged. If this is intentional literal text, turn restoreEdits off for this edit; otherwise ask the user to provide the value again.',
+    'The placeholder was left unchanged. If dsh was restarted or the value left the table, re-read the file first: the current value may get a placeholder again. If this is intentional literal text, turn restoreEdits off for this edit; otherwise ask the user to provide the value again.',
   ].join('\n')
 }
 

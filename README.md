@@ -132,7 +132,7 @@ OpenViking 插件会把会话正文采集到记忆服务，服务端往往还会
 | 存储／记忆服务的其他通道 | `egressHosts` 只覆盖宿主进程内经全局 dispatcher 的 HTTP 请求；MCP 子进程、`node:http`、WebSocket、附件、本地待发队列里的原文与已上传历史不在内 |
 | 出口 host 同时用于模型调用 | 以出口为先：该 host 的模型请求也不再还原；`egressHosts` 只应填存储或记忆服务 |
 
-真值与占位符的映射只留在当前进程内存，默认最多 5000 项（`maxValues`），满了淘汰较旧的一半；插件重载或进程重启后清空，界面「清空数据」不清值表。仅靠值表记忆、当前规则无法识别的值，重启后仍可能原样发出；重启后的旧占位符不能还原，`restoreEdits` 会报错。日志边界见 [ADR-0003](docs/adr/0003-restore-before-session-log.md)，编辑前还原见 [ADR-0046](docs/adr/0046-file-edit-argument-restore.md)，保护区域见 [ADR-0004](docs/adr/0004-protected-regions.md)。
+真值与占位符的映射只留在当前进程内存，默认最多 5000 项（`maxValues`），满了淘汰较旧的一半；插件重载或进程重启后清空，界面「清空数据」不清值表。仅靠值表记忆、当前规则无法识别的值，重启后仍可能原样发出；重启后的旧占位符不能直接还原，`restoreEdits` 会报错并提示先重新读取文件——同一个值同一种 kind 会重新得到同一个占位符。日志边界见 [ADR-0003](docs/adr/0003-restore-before-session-log.md)，编辑前还原见 [ADR-0046](docs/adr/0046-file-edit-argument-restore.md)，保护区域见 [ADR-0004](docs/adr/0004-protected-regions.md)。
 
 ## 界面
 

@@ -111,6 +111,7 @@ test('a wrapped edit tool reports field, line, column and placeholder before cal
       assert.ok(text.includes('edit.old_string: line 1, column 12'))
       assert.ok(text.includes(UNMAPPED))
       assert.match(text, /not in this session’s value table/)
+      assert.match(text, /re-read the file first/)
       return true
     },
   )
